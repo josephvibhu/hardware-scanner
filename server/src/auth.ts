@@ -94,21 +94,21 @@ export function verifySessionToken(token: string | undefined): boolean {
   }
 }
 
-export function setSessionCookie(res: Response, token: string): void {
+export function setSessionCookie(res: Response, token: string, isHttps: boolean): void {
   res.cookie(SESSION_COOKIE_NAME, token, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.isProd,
+    secure: isHttps,
     maxAge: SESSION_TTL_MS,
     path: '/',
   });
 }
 
-export function clearSessionCookie(res: Response): void {
+export function clearSessionCookie(res: Response, isHttps: boolean): void {
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
     sameSite: 'lax',
-    secure: config.isProd,
+    secure: isHttps,
     path: '/',
   });
 }

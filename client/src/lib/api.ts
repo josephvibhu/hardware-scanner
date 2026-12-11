@@ -91,18 +91,18 @@ async function apiFetch<T>(url: string, options: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  getMe: () => apiFetch<AuthMeResponse>('/api/auth/me'),
+  getMe: () => apiFetch<AuthMeResponse>('api/auth/me'),
 
   login: (pin: string) =>
-    apiFetch<{ ok: boolean; defaultOperator: string; sheets: SheetsStatus }>('/api/auth/login', {
+    apiFetch<{ ok: boolean; defaultOperator: string; sheets: SheetsStatus }>('api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ pin }),
     }),
 
-  logout: () => apiFetch<{ ok: boolean }>('/api/auth/logout', { method: 'POST' }),
+  logout: () => apiFetch<{ ok: boolean }>('api/auth/logout', { method: 'POST' }),
 
   submitScan: (serial_number: string, scanned_by: string) =>
-    apiFetch<SubmitScanResponse>('/api/scans', {
+    apiFetch<SubmitScanResponse>('api/scans', {
       method: 'POST',
       body: JSON.stringify({ serial_number, scanned_by }),
     }),
@@ -113,12 +113,12 @@ export const api = {
     if (params.range) qs.set('range', params.range);
     if (params.limit) qs.set('limit', String(params.limit));
     return apiFetch<{ scans: ScanRecord[]; stats: ScanStats; sheets: SheetsStatus }>(
-      `/api/scans?${qs.toString()}`
+      `api/scans?${qs.toString()}`
     );
   },
 
   deleteScan: (id: number) =>
-    apiFetch<{ ok: boolean; deleted: ScanRecord; stats: ScanStats }>(`/api/scans/${id}`, {
+    apiFetch<{ ok: boolean; deleted: ScanRecord; stats: ScanStats }>(`api/scans/${id}`, {
       method: 'DELETE',
     }),
 
@@ -129,11 +129,11 @@ export const api = {
       failed: number;
       stats: ScanStats;
       sheets: SheetsStatus;
-    }>('/api/scans/sync', { method: 'POST' }),
+    }>('api/scans/sync', { method: 'POST' }),
 
   getExportUrl: (range: 'today' | '7d' | 'all', search?: string) => {
     const qs = new URLSearchParams({ range });
     if (search) qs.set('search', search);
-    return `/api/scans/export.xlsx?${qs.toString()}`;
+    return `api/scans/export.xlsx?${qs.toString()}`;
   },
 };

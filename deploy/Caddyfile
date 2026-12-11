@@ -1,3 +1,15 @@
+# Immediate access via server IP at http://<SERVER_IP>/hardware-scanner/
+:80 {
+    encode gzip zstd
+    handle /hardware-scanner* {
+        reverse_proxy 127.0.0.1:3000
+    }
+    handle {
+        reverse_proxy 127.0.0.1:3000
+    }
+}
+
+# Automatic HTTPS once DNS for scan.gatewayelectronics.in propagates
 scan.gatewayelectronics.in {
     encode gzip zstd
 

@@ -44,21 +44,21 @@ const app = express();
 app.set('trust proxy', 1);
 app.disable('x-powered-by');
 
-// Same-origin app: no CORS needed (and allowing any origin with credentials would be unsafe).
 app.use(express.json({ limit: '64kb' }));
 app.use(cookieParser());
-app.use('/api', (_req, res, next) => {
+
+// Build API router so it works identically at /api and /hardware-scanner/api
+const apiRouter = express.Router();
+apiRouter.use((_req, res, next) => {
   res.setHeader('Cache-Control', 'no-store');
   next();
 });
 
-// Health check (unauthenticated)
-app.get('/api/health', (_req, res) => {
+apiRouter.get('/health', (_req, res) => {
   res.json({ ok: true, time: new Date().toISOString() });
 });
 
-// Auth routes
-app.get('/api/auth/me', (req, res) => {
+apiRouter.get('/auth/me', (req, res) => {
   const token = req.cookies?.[SESSION_COOKIE_NAME];
   const authenticated = verifySessionToken(token);
   res.json({
@@ -68,7 +68,7 @@ app.get('/api/auth/me', (req, res) => {
   });
 });
 
-app.post('/api/auth/login', (req, res) => {
+apiRouter.post('/auth/login', (req, res) => {
   const ip = req.ip || 'unknown';
   const lockedForSec = getLoginLockout(ip);
   if (lockedForSec > 0) {
@@ -87,7 +87,7 @@ app.post('/api/auth/login', (req, res) => {
 
   clearLoginFailures(ip);
   const token = createSessionToken();
-  setSessionCookie(res, token);
+  setSessionCookie(res, token, req.secure);
   res.json({
     ok: true,
     defaultOperator: config.defaultOperator,
@@ -95,13 +95,12 @@ app.post('/api/auth/login', (req, res) => {
   });
 });
 
-app.post('/api/auth/logout', (_req, res) => {
-  clearSessionCookie(res);
+apiRouter.post('/auth/logout', (req, res) => {
+  clearSessionCookie(res, req.secure);
   res.json({ ok: true });
 });
 
-// Protected Scan API routes
-app.post('/api/scans', requireAuth, async (req, res) => {
+apiRouter.post('/scans', requireAuth, async (req, res) => {
   const rawSerial = typeof req.body?.serial_number === 'string' ? req.body.serial_number : '';
   const scannedBy =
     typeof req.body?.scanned_by === 'string' && req.body.scanned_by.trim()
@@ -132,7 +131,6 @@ app.post('/api/scans', requireAuth, async (req, res) => {
       return;
     }
 
-    // Trigger non-blocking Google Sheets sync immediately
     void syncPendingScans();
 
     res.status(201).json({
@@ -153,7 +151,7 @@ app.post('/api/scans', requireAuth, async (req, res) => {
   }
 });
 
-app.get('/api/scans', requireAuth, (req, res) => {
+apiRouter.get('/scans', requireAuth, (req, res) => {
   const search = typeof req.query.search === 'string' ? req.query.search : undefined;
   const rangeParam = typeof req.query.range === 'string' ? req.query.range : 'all';
   const range: 'today' | '7d' | 'all' =
@@ -172,7 +170,7 @@ app.get('/api/scans', requireAuth, (req, res) => {
   });
 });
 
-app.delete('/api/scans/:id', requireAuth, async (req, res) => {
+apiRouter.delete('/scans/:id', requireAuth, async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
     res.status(400).json({ error: 'Invalid scan ID.' });
@@ -185,7 +183,6 @@ app.delete('/api/scans/:id', requireAuth, async (req, res) => {
     return;
   }
 
-  // Best-effort clear in Google Sheets if already synced
   void removeScanFromSheetIfSynced(deleted);
 
   res.json({
@@ -198,7 +195,7 @@ app.delete('/api/scans/:id', requireAuth, async (req, res) => {
   });
 });
 
-app.post('/api/scans/sync', requireAuth, async (_req, res) => {
+apiRouter.post('/scans/sync', requireAuth, async (_req, res) => {
   resetFailedScansToPending();
   const result = await syncPendingScans();
   res.json({
@@ -209,7 +206,7 @@ app.post('/api/scans/sync', requireAuth, async (_req, res) => {
   });
 });
 
-app.get('/api/scans/export.xlsx', requireAuth, async (req, res) => {
+apiRouter.get('/scans/export.xlsx', requireAuth, async (req, res) => {
   const rangeParam = typeof req.query.range === 'string' ? req.query.range : 'all';
   const range: 'today' | '7d' | 'all' =
     rangeParam === 'today' || rangeParam === '7d' ? rangeParam : 'all';
@@ -229,23 +226,35 @@ app.get('/api/scans/export.xlsx', requireAuth, async (req, res) => {
   res.send(buffer);
 });
 
-// Serve built PWA static assets in production
+apiRouter.use((_req, res) => {
+  res.status(404).json({ error: 'Not found' });
+});
+
+app.use('/api', apiRouter);
+app.use('/hardware-scanner/api', apiRouter);
+
+// Ensure trailing slash on /hardware-scanner so relative asset & API paths resolve cleanly
+app.get('/hardware-scanner', (_req, res) => {
+  res.redirect(301, '/hardware-scanner/');
+});
+
+// Serve built PWA static assets at both / and /hardware-scanner/
 if (fs.existsSync(config.clientDistPath)) {
-  // Hashed /assets/* files never change -> cache forever. index.html must always be fresh
-  // so phones pick up new deploys immediately.
-  app.use(
-    express.static(config.clientDistPath, {
-      setHeaders: (res, filePath) => {
-        if (filePath.includes(`${path.sep}assets${path.sep}`)) {
-          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
-        } else {
-          res.setHeader('Cache-Control', 'no-cache');
-        }
-      },
-    })
-  );
-  app.get('*', (req, res, next) => {
-    if (req.path.startsWith('/api')) {
+  const staticHandler = express.static(config.clientDistPath, {
+    setHeaders: (res, filePath) => {
+      if (filePath.includes(`${path.sep}assets${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
+  });
+
+  app.use('/hardware-scanner', staticHandler);
+  app.use('/', staticHandler);
+
+  app.get(['/hardware-scanner/*', '*'], (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/hardware-scanner/api')) {
       next();
       return;
     }
@@ -253,12 +262,10 @@ if (fs.existsSync(config.clientDistPath)) {
     res.sendFile(path.join(config.clientDistPath, 'index.html'));
   });
 } else {
-  console.warn(`[Server] Frontend build not found at ${config.clientDistPath} — run "npm run build".`);
+  console.warn(
+    `[Server] Frontend build not found at ${config.clientDistPath} — run "npm run build".`
+  );
 }
-
-app.use('/api', (_req, res) => {
-  res.status(404).json({ error: 'Not found' });
-});
 
 startSyncWorker();
 
