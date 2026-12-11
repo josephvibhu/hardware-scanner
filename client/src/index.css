@@ -1,0 +1,35 @@
+@import "tailwindcss";
+
+@keyframes scanline {
+  0%, 100% {
+    transform: translateY(-40%);
+    opacity: 0.7;
+  }
+  50% {
+    transform: translateY(40%);
+    opacity: 1;
+  }
+}
+
+@keyframes flashFade {
+  0% {
+    opacity: 0.72;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.animate-scanline {
+  animation: scanline 2s ease-in-out infinite;
+}
+
+.animate-flash {
+  animation: flashFade 480ms ease-out forwards;
+}
+
+/* Prevent iOS bounce & pull-to-refresh glitches during scanning */
+html,
+body {
+  overscroll-behavior-y: contain;
+}
