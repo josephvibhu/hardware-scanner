@@ -234,8 +234,14 @@ app.use('/api', apiRouter);
 app.use('/hardware-scanner/api', apiRouter);
 
 // Ensure trailing slash on /hardware-scanner so relative asset & API paths resolve cleanly
-app.get('/hardware-scanner', (_req, res) => {
-  res.redirect(301, '/hardware-scanner/');
+app.use((req, res, next) => {
+  const pathOnly = req.originalUrl.split('?')[0];
+  if (pathOnly === '/hardware-scanner') {
+    const qs = req.originalUrl.includes('?') ? req.originalUrl.slice(req.originalUrl.indexOf('?')) : '';
+    res.redirect(302, `/hardware-scanner/${qs}`);
+    return;
+  }
+  next();
 });
 
 // Serve built PWA static assets at both / and /hardware-scanner/
