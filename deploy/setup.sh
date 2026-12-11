@@ -61,7 +61,7 @@ if [ ! -f "$APP_DIR/.env" ]; then
 
   cat > "$APP_DIR/.env" <<EOF
 PORT=3000
-HOST=127.0.0.1
+HOST=0.0.0.0
 NODE_ENV=production
 TIMEZONE=Asia/Kolkata
 AUTH_PIN_HASH=$PIN_HASH
